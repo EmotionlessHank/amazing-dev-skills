@@ -1,7 +1,7 @@
 ---
 name: review
 description: 多代理 code review，按 diff 复杂度判定编排规模，逐元素做消融实验确认哪些改动真的承重、哪些是检查没覆盖，并在用户明确授权外发且敏感扫描通过时加入一次 DeepSeek 独立复核。触发词包括 "/hank-dev:review"、"hank-dev review"、"多代理 review" 和 "team review 一下这个改动"。
-version: 1.3.0
+version: 1.4.0
 ---
 
 # hank-dev:review
@@ -9,6 +9,8 @@ version: 1.3.0
 <!-- HANK_REVIEW_SECURITY_CONTRACT_V3 -->
 
 审查对象默认是当前分支相对 main 的 diff。用户也可以指定 PR 或 commit range。
+
+轮次与收敛遵循插件根目录的 `references/review-convergence.md`。`--round 1`（默认）全量审、按 bug 类别报告；`--round N --since <sha>`（N≥2）只审 `<sha>..HEAD` 并核对上一轮 REV 的 finding 是否闭环，已提过的不重复提。每条 finding 带 `origin: introduced | pre-existing`（git blame 对 merge-base 判定），只有 `introduced` 且 Critical/Major 的才阻塞。第 3 轮（`--round 3`）仍有阻塞项，报告 `CONVERGENCE_BLOCKED` 并建议回到方案层，不再给逐行修复清单；`--round 4` 及以上只在用户显式放宽时执行，报告头部写明放宽。第 2 轮起的消融实验只拆本轮增量里的元素，基线是上一轮评审时的 sha。
 
 DeepSeek 复核是外部模型调用。只有用户明确授权本次外发，且待审 patch 通过敏感信息扫描时才执行。缺少授权、扫描阻断、调用失败、超时、输出为空或解析失败时，最终报告必须写明“DeepSeek 复核缺失”和具体原因。
 
@@ -179,4 +181,4 @@ runner 启动前用 `shutil.which("dsh")` 解析出绝对路径，并校验该�
 
 ## 输出格式
 
-报告包含编排摘要、按严重程度排序的 findings、消融实验表、未证实假设和验证缺口。每条 finding 使用绝对路径、行号、触发场景、严重程度、置信度、证据和来源。支持 `--fix`，但只修复高置信度且边界明确的问题。
+报告包含编排摘要（含轮次号与审查范围 sha）、按严重程度排序的 findings、存量问题（`origin: pre-existing`，不阻塞）、消融实验表、未证实假设和验证缺口。每条 finding 使用绝对路径、行号、触发场景、严重程度、置信度、证据、来源和 origin。同类问题合并成一条并列出全部位置。支持 `--fix`，但只修复高置信度、边界明确且 `origin: introduced` 的问题。

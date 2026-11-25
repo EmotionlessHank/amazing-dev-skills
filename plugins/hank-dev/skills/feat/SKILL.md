@@ -1,7 +1,7 @@
 ---
 name: feat
 description: 'Full lifecycle for the "planning phase" of feature development. Triggers when the user says "/feat", "develop feature", "add feature", "implement XX feature", "write a plan", "write DD", "grill me", or "stress test this plan". Workflow: requirement scope analysis → real codebase research (code is ground truth · pull latest · read-only server verification when needed) → best-practice research gate (large-risk, no-internal-precedent features only: 3 parallel source-audited agents survey official/real-world/failure-case angles) → grill/clarification gate (walk the design tree branch-by-branch, escalate only genuine ambiguities code can''t answer) → collaborative DD plan authoring → 1–3 review agents based on risk level → main flow handles review findings → confirmation gate → hand off to autopilot for development. Solves five high-frequency problems: "forgot to create a branch/worktree", "assumed code behavior from training data", "silently picked one of several viable options without aligning with the human", "coded before plan was reviewed and confirmed", and "reinvented a novel capability from scratch instead of grounding it in audited industry best practice".'
-version: 2.4.0
+version: 2.5.0
 ---
 
 # /feat — Feature Development Planning Phase (Research → Plan → Review → Confirm)
@@ -49,7 +49,8 @@ flowchart TD
   N --> O
   O --> P[按风险规模开展计划评审\nrun plan review by risk scale]
   P --> Q{"评审结论已收敛<br/>review conclusions converged"}
-  Q --> |否 / no| O
+  Q --> |否，未满 3 轮 / no, under round cap| O
+  Q --> |否，已满 3 轮 / no, cap reached| L
   Q --> |是 / yes| R[确认门\nconfirmation gate]
   R --> S{"用户确认计划<br/>user confirms plan"}
   S --> |反馈 / revision| O
@@ -258,7 +259,7 @@ After the grill converges, proceed to 3.2. **If the grill surfaces a contradicti
 
 Organize into a DD document, placed in the requirement subfolder `{DOCS_ROOT}/{type}/{ID}/{DD|ENH|BUG}.md` (main filename follows `{type}`) + `INDEX.md`. Must include:
 
-- **§1 Background and Scope**: what problem is being solved, which files/repos/servers are involved
+- **§1 Background and Scope**: what problem is being solved, which files/repos/servers are involved, and the Phase 1 risk level (small/medium/large; autopilot reads it for the optional human review suggestion)
 - **§2 Research**: **evidence** from this phase — which real code was read (with path + line numbers), branch commit that was pulled, server verification results, curl HTTP codes, library capability verification
 - **§2.5 Design Node Mapping** (required for UI tasks, see `{DESIGN_IMPL_SKILL}`): node ID ↔ file path table
 - **§3 Plan Design**: components/data flow/key decisions (including alternatives considered + rationale for rejection); multiple viable options with real trade-offs and hard-to-reverse consequences → extract as an ADR
@@ -323,6 +324,10 @@ Main flow reads all review reports, deduplicates, and auto-handles:
 
 Append a "Plan Review Resolution Record" to the bottom of the DD.
 
+### 5.1.1 Convergence (round cap 3)
+
+Plan review follows `references/review-convergence.md` at the plugin root. `REV-plan-v1` reviews the whole DD and reports by problem class; `v2` and `v3` review only the DD sections changed since the previous round and check that earlier findings are closed, with no repeats. If findings still block after `v3`, stop revising the DD yourself: carry the unresolved disagreement into Phase 3.1 as one decision group for the user, and record the round count in `INDEX.md`.
+
 ### 5.2 Confirmation Gate ⛔
 
 ```
@@ -358,6 +363,8 @@ After confirmation, hand off to `autopilot` (DD is in the requirement subfolder 
 | A grill question is answerable from code | Do not ask the user — go back to Phase 2 and read code / grep / curl |
 | Grill surfaces requirement premise contradicting real code | Stop writing the DD; report with evidence and wait for requirement adjustment (code is ground truth — it can veto requirements) |
 | Plan review determines a redo is needed | Pause, report review conclusions, suggest redesign |
+| Plan review still blocking after v3 | Stop self-revising; grill the user on the open disagreement (§5.1.1) |
+| autopilot returns `CONVERGENCE_BLOCKED` | Re-enter at Phase 3 with the remaining code-review findings as input; the revised DD goes through the confirmation gate again |
 | User changes requirements mid-flow | Return to Phase 1 to re-analyze scope |
 
 ---

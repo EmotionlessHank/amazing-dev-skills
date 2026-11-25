@@ -1,7 +1,7 @@
 ---
 name: autopilot
 description: 'Fully automated development pipeline after a plan has been confirmed. Triggers when the user confirms a development plan ("confirm"/"OK"/"start"), or says "/autopilot", "auto dev", "run pipeline", or "autopilot". Automatically executes: batch development (with appropriate tests per batch) → 1–3 parallel review agents as needed → main flow auto-handles review findings → archives process/acceptance docs in the requirement subfolder → development summary (fixed template, mandatory before acceptance) → notifies user for acceptance. Should be invoked proactively when a "plan confirmed, ready to develop" pattern is detected.'
-version: 2.4.0
+version: 2.5.0
 ---
 
 # /autopilot — Fully Automated Development Pipeline
@@ -52,8 +52,11 @@ flowchart TD
   QualityFix --> FullGate
   Quality -->|是 / yes| Review[按风险派发 1 到 3 路独立审查\ndispatch 1-3 independent reviews by risk]
   Review --> Triage{存在阻断级发现\ncritical blockers found}
-  Triage -->|是 / yes| Fix[修复并回归验证\nfix and run regression verification]
-  Fix --> Triage
+  Triage -->|是 / yes| Cap{已满 3 轮\nround cap of 3 reached}
+  Cap -->|否 / no| Fix[修复并回归验证，下一轮只审增量\nfix, verify, re-review diff only]
+  Fix --> Review
+  Cap -->|是 / yes| Converge[CONVERGENCE_BLOCKED，退回方案层\nstop patching, return to the plan]
+  Converge --> Paused
   Triage -->|否 / no| Docs[归档变更、测试与验收证据\narchive changes, tests, and acceptance evidence]
   Docs --> Accept[输出总结与人工验收清单\noutput summary and human acceptance checklist]
   Ask --> Accept
@@ -68,9 +71,9 @@ flowchart TD
   classDef work fill:#eff6ff,color:#1e3a8a,stroke:#2563eb
   classDef risk fill:#fef2f2,color:#991b1b,stroke:#dc2626,stroke-width:1.5px
   class Start,Done,Paused,End startEnd
-  class Input,Route,BatchGate,Pending,Quality,Triage gate
+  class Input,Route,BatchGate,Pending,Quality,Triage,Cap gate
   class Prepare,Quota,Batches,FullGate,Review,Fix,Docs,Accept work
-  class Ask,Wait,Partial,BatchFix,QualityFix risk
+  class Ask,Wait,Partial,BatchFix,QualityFix,Converge risk
 ```
 
 图说明：本图说明 autopilot 从确认输入到验收关闭的连续门禁与审查链路。This flow shows autopilot's chained gates, review loop, and acceptance handoff after input confirmation.
@@ -317,7 +320,17 @@ Each review agent prompt **must explicitly inject** (subagents do not inherit ma
 6. **Final message only reports**: N Crit/M Major/K Minor + overall verdict + report absolute path (**do not paste full text** — prevents context truncation/output hook from swallowing the report; if the report is swallowed, retrieve it from the subagent's persisted transcript per `{SUBAGENT_TRANSCRIPT}` by extracting the longest assistant text block)
 
 > Multi-agent reviews **must each produce a separate file** (REV-code-v1-A/-B/-C); merging them is prohibited.
-> **Version convention**: first pass is `v1`; if code is modified and a second review pass is needed (triggered by human instruction), create a new `v2` file — do not overwrite v1.
+> **Version convention**: first pass is `v1`; each later pass creates a new `vN` file and never overwrites earlier ones. The version number is the round number.
+
+### 2.2.1 Convergence (round cap 3, diff-only re-review)
+
+Follows `references/review-convergence.md` at the plugin root (resolve from this `SKILL.md` path). In short:
+
+- **v1 reviews everything** and reports by bug class (one finding lists every location of the same class). Every finding ends fixed or closed with a reason.
+- **v2 and v3 review only `<sha reviewed in the previous round>..HEAD`**, plus check that each previous finding is closed. Inject that sha and the previous REV paths into the review prompt. No repeats of findings already raised; issues visible in v1 but not raised are not added later unless Critical.
+- **Every finding carries `origin: introduced | pre-existing`** (git blame against the merge-base). Only `introduced` can be Class A. `pre-existing` goes to Class B automatically, so old code cannot keep the loop alive.
+- **Class A found by the v3 review is not fixed → `CONVERGENCE_BLOCKED`**, even if it looks trivial: stop patching, pause, and report remaining findings plus per-round new/closed counts. The next step is revising the DD (back to feat), not a v4. Only an explicit user waiver for this run lifts the cap, and the waiver is recorded in `INDEX.md`.
+- Record `rounds_to_pass` and per-round `new / closed / pre-existing` counts in `INDEX.md`.
 
 ### 2.3 Aggregate Findings
 
@@ -331,10 +344,10 @@ After all reports are collected, the main flow reads each REV, deduplicates find
 
 | Class | Covers | Action |
 |-------|--------|--------|
-| **Class A (fix immediately)** | Critical, Major Bug, blocking logic, severe performance, architecture violation, missing tests (core logic with no corresponding tests) | Fix code immediately |
-| **Class B (defer)** | Minor, refactor suggestions, low ROI, high-risk non-urgent items, pre-existing gaps | Move to subfolder `enh-todo-additions.md` |
+| **Class A (fix immediately)** | `origin: introduced` and one of: Critical, Major Bug, blocking logic, severe performance, architecture violation, missing tests (core logic with no corresponding tests) | Fix code immediately |
+| **Class B (defer)** | Minor, refactor suggestions, low ROI, high-risk non-urgent items, every `origin: pre-existing` finding | Move to subfolder `enh-todo-additions.md` |
 
-> **Downgrade judgment**: A Major item that is pre-existing, behavior-preserving, and low-risk may be downgraded to Class B and logged — but this must be explicitly stated in the REV writeback + final report with **a clear rationale for the downgrade**.
+> **Pre-existing Criticals**: still Class B for this loop, but list them at the top of the final report so the user decides whether to open a separate task.
 
 ### 3.2 Class A Fixes
 
@@ -342,7 +355,7 @@ After all reports are collected, the main flow reads each REV, deduplicates find
 - Treat every Class A fix as a new wave. Refresh the usage snapshot and pass the sole §0.5 router plus current authorization scope. Defect complexity must not select Terra, Luna, or Spark directly
 - Fix directly; if > `{MAX_FILES_PER_BATCH}` files, split into sub-batches, each running relevant tests + type checks; committed separately from development commits for traceability
 - **Serial execution**: Class A fixes are done serially by the main flow — do not spawn parallel fix agents (avoids multi-agent conflicts on the same file)
-- **Escalation exit**: If a Class A root cause is outside this plan's scope (e.g., pre-existing architectural defect) / the same error fails to fix after N attempts → do not force it or silently downgrade; pause and report to the user (include the exception table). "Downgrade to B" only applies to pre-existing + low-risk situations — **it is not an escape hatch for Criticals**
+- **Escalation exit**: If a Class A root cause is outside this plan's scope (e.g., pre-existing architectural defect) / the same error fails to fix after 3 attempts (a per-error retry counter, separate from the review round cap) / the review round cap in §2.2.1 is hit → do not force it or silently downgrade; pause and report to the user (include the exception table). Class B is decided by `origin`, not by how hard the fix is; **it is not an escape hatch for introduced Criticals**
 
 ### 3.3 Class B Transfer
 
@@ -366,7 +379,7 @@ Append a "Dev Agent Fix Record" to the bottom of each REV: Class A items checked
 |------|---------|
 | `CHANGES.md` | Commit list + categorized added/modified/deleted files + "unchanged (confirmed)" |
 | `TEST_PLAN.md` | AI-automated test items (type/lint/full test/build/per-batch unit tests/review) + key contract assertion coverage table |
-| `ACCEPTANCE.md` | Mandatory human acceptance items (browser interaction, integration, cross-platform, non-automated verification declarations); split by `-{platform}` for multi-platform |
+| `ACCEPTANCE.md` | Mandatory human acceptance items (browser interaction, integration, cross-platform, non-automated verification declarations); split by `-{platform}` for multi-platform. Optionally add a human review suggestion (a hint, never a gate) from the risk level recorded in the DD §1 / `INDEX.md` (if none is recorded, judge it with hank-dev:review Step 1 and record it) per `references/review-convergence.md` §6: small with no sensitive paths needs no human; medium suggests the person who directed this run reads the diff; large suggests one colleague as well. Nothing waits on it. Agent approval never counts as a human's |
 | `INDEX.md` | Artifact list + timeline + key commits + review verdict |
 
 ### 4.2 Cleanup (default worktree path)
@@ -438,7 +451,8 @@ Push/merge to remote is left to the user's discretion.
 | Spark Batch 不符合安全门禁 | 保持 `PARTIAL_BLOCKED`，该 Batch 启动次数为零，禁止完整门禁和交付 |
 | 模型不支持 DD effort | 停止该 Batch，不得降低或自动提升 effort |
 | On main branch | BLOCK — prompt to create feature branch/worktree |
-| Same type check error fails after N fix attempts | Pause, report details, request user intervention |
+| Same type check error fails after 3 fix attempts | Pause, report details, request user intervention |
+| Class A remains after review v3 | `CONVERGENCE_BLOCKED`: pause, report per-round counts, propose revising the DD; no v4 without an explicit waiver |
 | Test failure not introduced by this change | Mark as "legacy failure", continue |
 | Review aggregate verdict 🔴 Major Rework | Pause, report to user, suggest redesign |
 | Single batch requires > `{MAX_FILES_PER_BATCH}` files | Auto-split into sub-batches |

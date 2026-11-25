@@ -1,0 +1,5 @@
+interface:
+  display_name: "Grill Me"
+  short_description: "用原生点选交互压力测试方案"
+policy:
+  allow_implicit_invocation: false

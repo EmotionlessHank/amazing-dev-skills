@@ -6,9 +6,9 @@ uv run --project "$JEV_ULTRAFAST_DIR" --env-file "$JEV_ULTRAFAST_DIR/.env" \
 
 Repeat --goal for an ordered list. --verify-cmd is a shell command that exits 0 only when the real outcome is right
 (query the API, read the database, grep the final page). A DONE choice alone never counts as a pass.
-Paid API calls: do not run this from CI.
+Exit code: 0 PASS, 1 FAIL, 2 UNVERIFIED. Paid API calls: do not run this from CI.
 """
-import argparse, datetime, json, pathlib, subprocess, time
+import argparse, datetime, json, pathlib, subprocess, sys, time
 
 from jev_ultrafast import Agent
 
@@ -25,11 +25,12 @@ out.mkdir(parents=True, exist_ok=True)
 started = datetime.datetime.now().isoformat(timespec="seconds")
 t0 = time.perf_counter()
 ticks = []
-final, error = None, None
+final, error, result = None, None, "FAIL"
 
 
 def write_records():
     """Writes the run folder whatever happened, so a failed run is archived too."""
+    global result
     total_s = round(time.perf_counter() - t0, 3)
     verified, verify_out = None, ""
     if a.verify_cmd:
@@ -67,3 +68,5 @@ except Exception as e:
     raise
 finally:
     write_records()
+
+sys.exit({"PASS": 0, "UNVERIFIED": 2}.get(result, 1))

@@ -59,9 +59,11 @@ def open_visible(url, load_timeout=None):
     """Open a new tab and bring it to the front. A tab left in the background can stay on a skeleton screen
     for 30 seconds or more (seen on Ctrip); in front, the same page rendered in about 3 seconds."""
     tid = new_tab(url)
+    if not tid:
+        raise RuntimeError(f"new_tab returned no tab for {url}")
     activate_tab(tid)
     try:
-        wait_for_load()
+        wait_for_load(load_timeout) if load_timeout else wait_for_load()
     except Exception:
         pass
     return tid
@@ -73,7 +75,7 @@ def wait_ready(is_ready, timeout=30, poll=0.5, stable=0):
     t0, last, same, txt = time.perf_counter(), -1, 0, ""
     while time.perf_counter() - t0 < timeout:
         try:
-            txt = js("document.body.innerText")
+            txt = js("document.body.innerText") or ""
         except Exception:
             txt = ""
         same = same + 1 if len(txt) == last else 0

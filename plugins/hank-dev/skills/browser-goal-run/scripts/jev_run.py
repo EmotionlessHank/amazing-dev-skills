@@ -25,26 +25,45 @@ out.mkdir(parents=True, exist_ok=True)
 started = datetime.datetime.now().isoformat(timespec="seconds")
 t0 = time.perf_counter()
 ticks = []
+final, error = None, None
 
-with Agent(a.url, a.goal, screenshots=a.screenshots) as agent:
-    for state in agent.run():
-        row = {"t_s": round(time.perf_counter() - t0, 3), "status": state["status"],
-               "actions": len(state["history"]), "elapsed_ms": state["elapsed_ms"]}
-        ticks.append(row)
-        print(f"{row['elapsed_ms']:>6} ms  {row['actions']} actions  {row['status']}")
-    final = state
 
-total_s = round(time.perf_counter() - t0, 3)
-verified, verify_out = None, ""
-if a.verify_cmd:
-    r = subprocess.run(a.verify_cmd, shell=True, capture_output=True, text=True, timeout=120)
-    verified, verify_out = r.returncode == 0, (r.stdout + r.stderr)[-2000:]
+def write_records():
+    """Writes the run folder whatever happened, so a failed run is archived too."""
+    total_s = round(time.perf_counter() - t0, 3)
+    verified, verify_out = None, ""
+    if a.verify_cmd:
+        try:
+            r = subprocess.run(a.verify_cmd, shell=True, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+                               text=True, timeout=120)
+            verified, verify_out = r.returncode == 0, r.stdout[-2000:]
+        except subprocess.TimeoutExpired as e:
+            partial = e.output.decode(errors="replace") if isinstance(e.output, bytes) else (e.output or "")
+            verified, verify_out = False, f"verify timed out after 120 s: {partial[-1800:]}"
+    status = final["status"] if final else "error"
+    history = final["history"] if final else []
+    result = ("PASS" if status == "done" and verified else
+              "UNVERIFIED" if status == "done" and verified is None else "FAIL")
+    summary = {"started": started, "url": a.url, "goals": a.goal, "agent_status": status,
+               "final_url": final["page"]["url"] if final else None, "total_s": total_s,
+               "n_actions": len(history), "verified": verified, "verify_output": verify_out,
+               "error": error, "result": result}
+    (out / "summary.json").write_text(json.dumps(summary, ensure_ascii=False, indent=1), encoding="utf-8")
+    (out / "ticks.jsonl").write_text("\n".join(json.dumps(r) for r in ticks), encoding="utf-8")
+    (out / "actions.json").write_text(json.dumps(history, ensure_ascii=False, indent=1, default=str), encoding="utf-8")
+    print(json.dumps({k: summary[k] for k in ("agent_status", "verified", "result", "total_s", "n_actions")}, ensure_ascii=False))
 
-summary = {"started": started, "url": a.url, "goals": a.goal, "agent_status": final["status"],
-           "final_url": final["page"]["url"], "total_s": total_s, "n_actions": len(final["history"]),
-           "verified": verified, "verify_output": verify_out,
-           "result": "PASS" if (final["status"] == "done" and verified) else ("UNVERIFIED" if final["status"] == "done" and verified is None else "FAIL")}
-(out / "summary.json").write_text(json.dumps(summary, ensure_ascii=False, indent=1))
-(out / "ticks.jsonl").write_text("\n".join(json.dumps(r) for r in ticks))
-(out / "actions.json").write_text(json.dumps(final["history"], ensure_ascii=False, indent=1, default=str))
-print(json.dumps({k: summary[k] for k in ("agent_status", "verified", "result", "total_s", "n_actions")}, ensure_ascii=False))
+
+try:
+    with Agent(a.url, a.goal, screenshots=a.screenshots) as agent:
+        for state in agent.run():
+            final = state
+            row = {"t_s": round(time.perf_counter() - t0, 3), "status": state["status"],
+                   "actions": len(state["history"]), "elapsed_ms": state["elapsed_ms"]}
+            ticks.append(row)
+            print(f"{row['elapsed_ms']:>6} ms  {row['actions']} actions  {row['status']}")
+except Exception as e:
+    error = repr(e)[:500]
+    raise
+finally:
+    write_records()

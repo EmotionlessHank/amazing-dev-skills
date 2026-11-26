@@ -27,7 +27,7 @@ for label, url in JOBS:
     open(f"raw-{label}.txt", "w").write(txt)              # 原文留档，后面可重新解析
 ```
 
-`prelude.py` 已经替换了 `new_tab`，所以 `finally` 里的 `close_tab` 和 `cleanup_tabs()` 都只会关自己开的标签页。
+`prelude.py` 替换了 `new_tab` 和 `close_tab`：`new_tab` 只认领打开前不存在的标签页，`close_tab` 遇到没认领的 id 什么都不做，所以 `finally` 里的 `close_tab` 和 `cleanup_tabs()` 都只会关自己开的标签页。Both are wrapped, so neither can close a tab the user owns.
 
 ## 取数方式
 

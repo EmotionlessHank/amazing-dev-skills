@@ -4,14 +4,23 @@ import json, re, time, random, os, datetime
 _before = {t['targetId'] for t in list_tabs()}     # the user's tabs at the start: never closed, never read
 _mine = set()                                       # tabs this job opened: the only ones cleanup_tabs may close
 _orig_new_tab = new_tab
+_orig_close_tab = close_tab
 LOG = os.environ.get("BGR_LOG", "timing.jsonl")     # set BGR_LOG to put the timing log in the run folder
 
 
 def new_tab(url="about:blank"):
+    existing = {t['targetId'] for t in list_tabs()}  # includes blank tabs the user opened after the start
     tid = _orig_new_tab(url)
-    if tid and tid not in _before:                  # new_tab can reuse a blank tab the user already had: never claim that one
+    if tid and tid not in existing:                 # new_tab can reuse a blank tab the user already had: never claim that one
         _mine.add(tid)
     return tid
+
+
+def close_tab(tid):
+    """Closes only a tab this job opened; any other id is left alone."""
+    if tid in _mine:
+        _mine.discard(tid)
+        _orig_close_tab(tid)
 
 
 def cleanup_tabs():

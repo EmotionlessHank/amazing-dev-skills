@@ -15,6 +15,7 @@
 | goal-to-prod | `/hank-dev:goal-to-prod` | 从目标走到上线：plan、开发、评审循环、PR、部署、线上冒烟、回写 issue 一条龙。每个决策点由 JEV 和另一个独立模型各自作答再交叉决定，原文存档。需先获得用户「自动决策」授权。 |
 | housing-research | `/hank-dev:housing-research` | 租房调研流水线：需求写成硬条件、软条件、权重三层并复述确认；真实浏览器实时取数；多代理补查楼盘并逐套看照片核验地板、家具、面积；Jev 打分排序；产出 md 报告和 PPT，并做独立验证。附参考脚本和踩坑清单。 |
 | browser-goal-run | `/hank-dev:browser-goal-run` | 目标驱动的真实浏览器操作与探索式验收：先写验收口径和独立验证手段，再选 jev-ultrafast Agent 或 browser-harness 脚本，每一步计时，只关自己开的标签页，遇到登录和人机挑战停手问人，归档计时日志和页面原文。确定性回归测试仍用 revium-browser-test。 |
+| ego-jev | `/hank-dev:ego-jev` | 在 ego lite 里跑多步点击和填表：Claude 只写每步目标，Jev 从整页快照的候选里选目标（约 0.4 秒一步），代码用快照 ref 操作并按 expect 校验；会改动网站数据的步骤要逐条列进 `allowWrite` 才执行，拿不准、判为写入、被挡住或校验失败的步骤交回 Claude。key 从钥匙串读。 |
 | friction-log | `/hank-dev:friction-log` | 发现使用摩擦时按固定标准记成一页自包含的上下文记录，统一归档到 Obsidian 的 `05_资产库/friction/` 并更新索引。只记录不修，先查重、读源码核实机制、线索标未验证、写具体验收办法。 |
 | friction-fix | `/hank-dev:friction-fix` | 处理归档里的一条摩擦：重新复现，按最新版 Claude Code 官方文档和业界实践找机制层或工程层解法，模型与 JEV 各自独立作答交叉决策，无巨大分歧就自动落地，独立子代理验收后回写归档。只动本机用户级配置，碰项目仓库和对外动作先问。随带 `jev-ask.sh`。 |
 | state-machine-audit | `/hank-dev:state-machine-audit` | 找没写成状态机的状态（多列组合、布尔闩锁、可空时间戳、散落的 status 守卫），逐台核对出口、复位、守卫三件事。默认只看当前 diff，供 review loop 用；full 模式全仓扫描，发版前或 sprint 末手动跑。只报告不改代码。 |

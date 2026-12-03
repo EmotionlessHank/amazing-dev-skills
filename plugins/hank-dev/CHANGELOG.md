@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.2.16
+
+- 新增 `ego-jev` skill：在 ego lite 的同一个 Node 进程里跑多步点击和填表。Claude 只写每一步的目标；`scripts/run.mjs` 拍整页快照，用一次 Jev 请求（Choice 加 companion Noul）选目标，过门槛（exists ≥ 0.7 且 p ≥ 0.7）就用快照 ref 操作并按 expect 校验。click、press 和带 `then_press` 的步骤会再问 Jev 这一步会不会改动网站数据（≥ 0.3 视为写入，中英文关键词表兜底），写入步骤只有 goal 逐字列在 `allowWrite` 里才执行。目标被挡住时不自动改点别的元素；space 里有多个标签页时要用 `pageUrl` 指定。拿不准、判为写入、校验失败等情况交回 Claude，各有独立的 reason。key 从 macOS 钥匙串读。实测数据和局限见 `references/benchmark.md`。
+- Added the `ego-jev` skill, which runs multi-step click and form flows inside one ego lite Node process. Claude writes only the goal for each step; `scripts/run.mjs` takes a full-page snapshot, picks a target with one Jev request (a Choice plus a companion Noul), and when the gate passes (exists ≥ 0.7 and p ≥ 0.7) acts on the snapshot ref and checks the step's expect. Click, press and `then_press` steps get a second Jev question on whether the step changes data stored by the site (0.3 or above counts as a write, with a Chinese and English keyword backstop), and a write runs only when its exact goal is listed in `allowWrite`. A blocked target is handed back instead of clicking another element, and a space with several tabs needs `pageUrl`. Unsure, write-looking or failing steps go back to Claude, each with its own reason. The key comes from the macOS keychain. Measurements and limits are in `references/benchmark.md`.
+
 ## 0.2.15
 
 - 新增 `state-machine-audit` skill：找代码里没写成状态机的状态，逐台问三件事：每个状态有没有出口，每个闩锁在所有路径上是否复位，每条转移有没有守卫。默认 diff 模式，只在改动命中状态面（status 列、布尔闩锁、可空时间戳、队列认领条件、状态守卫）时审，供 review loop 用；full 模式全仓扫描并出带状态图和 ROI 排序的页面。每条隐患标已证实、需运行时复现或设计如此，只报告不改代码。

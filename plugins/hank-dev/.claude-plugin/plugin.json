@@ -1,6 +1,6 @@
 {
   "name": "hank-dev",
-  "version": "0.2.16",
+  "version": "0.2.17",
   "description": "Personal dev pipeline: feat (plan) -> autopilot (build) -> worktree-dev (isolation), plus resume-tailor, multi-agent review, dsh-based DeepSeek delegation, and narrated demo videos",
   "author": { "name": "Hank" },
   "skills": [
@@ -15,6 +15,7 @@
     "./skills/housing-research/",
     "./skills/browser-goal-run/",
     "./skills/ego-jev/",
+    "./skills/review-loop/",
     "./skills/friction-log/",
     "./skills/friction-fix/",
     "./skills/state-machine-audit/"

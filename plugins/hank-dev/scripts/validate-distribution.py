@@ -224,7 +224,7 @@ def validate_head_tree(repo_root: Path, head: str) -> None:
     if not isinstance(expected_skills, list) or not expected_skills:
         fail("head-claude-manifest-skills")
     expected = sorted(expected_skills)
-    actual = [f"./skills/{skill_dir}/" for skill_dir in skill_dirs]
+    actual = sorted(f"./skills/{skill_dir}/" for skill_dir in skill_dirs)
     if expected != actual:
         fail("head-claude-skill-list")
     for relative_path in REQUIRED_EXECUTABLES:
@@ -274,7 +274,7 @@ def main() -> None:
     if not isinstance(expected_skill_paths, list) or not expected_skill_paths:
         fail("claude-manifest-skills")
     skill_directories = sorted(path for path in (plugin_root / "skills").iterdir() if path.is_dir())
-    actual_skill_paths = [f"./skills/{path.name}/" for path in skill_directories]
+    actual_skill_paths = sorted(f"./skills/{path.name}/" for path in skill_directories)
     if sorted(expected_skill_paths) != actual_skill_paths:
         fail("claude-skill-list")
     for skill_dir in skill_directories:

@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.2.18
+
+- `review-loop` 的 `scripts/snapshot.sh` 拍快照时改用仓库自己配置的 git 身份，仓库没配置时才退回 `review-loop@local`。写死的身份会被按仓库强制工作邮箱的 reference-transaction hook 拦下，整轮直接报环境错误（2026-12-11 在 Kaspar 首跑时遇到）。
+- `review-loop`'s `scripts/snapshot.sh` now commits the snapshot with the repository's own git identity, falling back to `review-loop@local` only when none is configured. The hard-coded identity was refused by a reference-transaction hook that enforces a work email, which failed the round as an environment error.
+
 ## 0.2.17
 
 - 新增 `review-loop` skill：三方交叉评审加修复的循环。Claude 子代理和 GPT（`omc ask codex`）各自独立审同一份改动，主循环逐条对照真实代码核实，JEV 逐条裁决；只修任务原文范围内、核实成立的问题，超出要求的只报告。按改动规模安排子代理，轮次与 3 轮上限沿用 `references/review-convergence.md`，每轮由 `scripts/snapshot.sh` 用临时 index 拍快照（含未跟踪的新文件，ref 保活），出 diff，并把 diff 加被改文件全文拼成外发包过敏感扫描，写完 brief 后用 `--scan-files` 把 brief 和它点名的文件再扫一遍，扫描脚本缺失即中止，增量为空时直接结束；第 2 轮起只审上一轮快照之后的增量。针对本次改动自己加的行，JEV 用具体方案多选一而不是四选一。`validate-distribution.py` 的技能清单比较改成两边都按字符串排序，修掉了 `review` 与 `review-loop` 这类前缀名排序不一致导致的误报。

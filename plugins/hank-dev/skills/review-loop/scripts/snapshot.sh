@@ -76,7 +76,10 @@ case "$dir/" in
   *) GIT_INDEX_FILE="$idx" git -C "$top" add -A ;;
 esac
 tree="$(GIT_INDEX_FILE="$idx" git write-tree)"
-sha="$(git -c user.name=review-loop -c user.email=review-loop@local commit-tree "$tree" -p HEAD -m "review-loop $label r$n")"
+# 用仓库自己配置的身份：写死的 review-loop@local 会被按仓库强制工作邮箱的 reference-transaction hook 拦下。
+who=()
+git config user.email >/dev/null || who=(-c user.name=review-loop -c user.email=review-loop@local)
+sha="$(git ${who[@]+"${who[@]}"} commit-tree "$tree" -p HEAD -m "review-loop $label r$n")"
 made=1
 git update-ref "$ref" "$sha"
 printf '%s\n' "$sha" > "$dir/r$n.sha"

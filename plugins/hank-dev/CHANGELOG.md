@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.2.19
+
+- `review-loop` 把精力收到高、中严重度上：严重度只分 Critical、Major、Nit 三档（Minor 归入 Nit）。交叉核实、JEV 裁决、修复和下一轮复审只针对 Critical/Major，并按 ROI 排序（失败场景越现实、影响越大、修法越小越靠前）。Nit 第 1 轮每个评审方最多交 5 条，合并后全程最多留 5 条，主循环只一眼确认，不问 JEV、不修、不触发下一轮，第 2 轮起不再收 Nit，交付时单列由用户决定。原因是顺手修 Nit 产生的增量会被再审，轮次被低价值条目吃掉。
+- `review-loop` now spends its effort on high and medium findings. Severity has three levels, Critical, Major and Nit, with Minor folded into Nit. Cross-verification, Jev rulings, fixes and follow-up rounds cover Critical and Major only, ordered by ROI (realistic failure, larger impact and smaller fix first). In round 1 each reviewer may report up to 5 Nits and the merged list keeps at most 5; the main loop gives them a quick check only, with no Jev question, no fix and no extra round, and from round 2 Nits are not collected. They are listed separately at delivery for the user to decide. Fixing Nits along the way created increments that needed another review, so low-value items were using up rounds.
+
 ## 0.2.18
 
 - `review-loop` 的 `scripts/snapshot.sh` 拍快照时改用仓库自己配置的 git 身份，仓库没配置时才退回 `review-loop@local`。写死的身份会被按仓库强制工作邮箱的 reference-transaction hook 拦下，整轮直接报环境错误（2026-12-11 在 Kaspar 首跑时遇到）。
